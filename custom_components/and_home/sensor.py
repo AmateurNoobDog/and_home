@@ -64,19 +64,19 @@ class Wb2Sensor(CoordinatorEntity[Wb2Coordinator], SensorEntity):
 
     def __init__(self, coordinator: Wb2Coordinator, edef) -> None:
         super().__init__(coordinator)
-        self._entity_id = edef.id
+        self._dev_id = edef.id                    # id used on the wire (device side)
+        self.entity_id = f"sensor.{edef.id.lower()}"    # HA 公开属性，添加前设置以指定 entity_id
         self._attr_unique_id = f"{DOMAIN}_{edef.id}"
         self._attr_name = edef.name
         self._attr_icon = edef.icon
         self._attr_device_info = device_info(coordinator)
 
-        # Set device class from entity definition
-        if edef.device_class:
-            self._attr_device_class = DEVICE_CLASS_MAP.get(edef.device_class)
-
-        # Set unit from entity definition
-        if edef.unit:
-            self._attr_native_unit_of_measurement = UNIT_MAP.get(edef.unit, edef.unit)
+        # Always assign both attributes: reading an unset _attr_device_class
+        # raises AttributeError on entities without a device_class.
+        self._attr_device_class = (DEVICE_CLASS_MAP.get(edef.device_class)
+                                   if edef.device_class else None)
+        self._attr_native_unit_of_measurement = (UNIT_MAP.get(edef.unit, edef.unit)
+                                                 if edef.unit else None)
 
         # Set state class for measurement device classes (enables long-term statistics)
         if self._attr_device_class in MEASUREMENT_DEVICE_CLASSES:
@@ -87,7 +87,7 @@ class Wb2Sensor(CoordinatorEntity[Wb2Coordinator], SensorEntity):
         state = self.coordinator.data
         if state is None:
             return None
-        entity_state = state.find_entity(self._entity_id)
+        entity_state = state.find_entity(self._dev_id)
         if entity_state is None:
             return None
         value = entity_state.data.get("value")

@@ -32,7 +32,8 @@ class Wb2Switch(CoordinatorEntity[Wb2Coordinator], SwitchEntity):
 
     def __init__(self, coordinator: Wb2Coordinator, edef) -> None:
         super().__init__(coordinator)
-        self._entity_id = edef.id
+        self._dev_id = edef.id
+        self.entity_id = f"switch.{edef.id.lower()}"    # HA 公开属性，添加前设置以指定 entity_id
         self._attr_unique_id = f"{DOMAIN}_{edef.id}"
         self._attr_name = edef.name
         self._attr_icon = edef.icon
@@ -42,7 +43,7 @@ class Wb2Switch(CoordinatorEntity[Wb2Coordinator], SwitchEntity):
         state = self.coordinator.data
         if state is None:
             return {}
-        entity_state = state.find_entity(self._entity_id)
+        entity_state = state.find_entity(self._dev_id)
         if entity_state is None:
             return {}
         return entity_state.data
@@ -59,12 +60,12 @@ class Wb2Switch(CoordinatorEntity[Wb2Coordinator], SwitchEntity):
 
     async def async_turn_on(self, **kwargs) -> None:
         state = await self.coordinator.client.set_state(
-            entity_id=self._entity_id, params={"on": 1}
+            entity_id=self._dev_id, params={"on": 1}
         )
         self.coordinator.async_set_updated_data(state)
 
     async def async_turn_off(self, **kwargs) -> None:
         state = await self.coordinator.client.set_state(
-            entity_id=self._entity_id, params={"on": 0}
+            entity_id=self._dev_id, params={"on": 0}
         )
         self.coordinator.async_set_updated_data(state)

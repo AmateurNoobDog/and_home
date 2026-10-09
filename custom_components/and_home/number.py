@@ -36,7 +36,8 @@ class Wb2Number(CoordinatorEntity[Wb2Coordinator], NumberEntity):
 
     def __init__(self, coordinator: Wb2Coordinator, edef) -> None:
         super().__init__(coordinator)
-        self._entity_id = edef.id
+        self._dev_id = edef.id
+        self.entity_id = f"number.{edef.id.lower()}"    # HA 公开属性，添加前设置以指定 entity_id
         self._attr_unique_id = f"{DOMAIN}_{edef.id}"
         self._attr_name = edef.name
         self._attr_icon = edef.icon
@@ -51,7 +52,7 @@ class Wb2Number(CoordinatorEntity[Wb2Coordinator], NumberEntity):
         state = self.coordinator.data
         if state is None:
             return None
-        entity_state = state.find_entity(self._entity_id)
+        entity_state = state.find_entity(self._dev_id)
         if entity_state is None:
             return None
         value = entity_state.data.get("value")
@@ -62,9 +63,9 @@ class Wb2Number(CoordinatorEntity[Wb2Coordinator], NumberEntity):
     async def async_set_value(self, value: float) -> None:
         try:
             state = await self.coordinator.client.set_state(
-                entity_id=self._entity_id,
+                entity_id=self._dev_id,
                 params={"value": int(value)},
             )
             self.coordinator.async_set_updated_data(state)
         except Exception as err:
-            _LOGGER.error("Number set failed for %s: %s", self._entity_id, err)
+            _LOGGER.error("Number set failed for %s: %s", self._dev_id, err)

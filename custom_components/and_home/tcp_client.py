@@ -122,10 +122,11 @@ class Wb2Client:
         self.timeout = timeout
         self._lock = asyncio.Lock()
 
-    async def _open_connection(self):
+    async def _open_connection(self, timeout: float | None = None):
+        tout = self.timeout if timeout is None else timeout
         try:
             return await asyncio.wait_for(
-                asyncio.open_connection(self.host, self.port), timeout=self.timeout
+                asyncio.open_connection(self.host, self.port), timeout=tout
             )
         except socket.gaierror:
             if self.host_ip and self.host_ip != self.host:
@@ -133,17 +134,18 @@ class Wb2Client:
                               self.host, self.host_ip)
                 return await asyncio.wait_for(
                     asyncio.open_connection(self.host_ip, self.port),
-                    timeout=self.timeout,
+                    timeout=tout,
                 )
             raise
 
-    async def _request(self, payload: str) -> dict:
+    async def _request(self, payload: str, timeout: float | None = None) -> dict:
+        tout = self.timeout if timeout is None else timeout
         async with self._lock:
-            reader, writer = await self._open_connection()
+            reader, writer = await self._open_connection(tout)
             try:
                 writer.write((payload + "\n").encode())
                 await writer.drain()
-                line = await asyncio.wait_for(reader.readline(), timeout=self.timeout)
+                line = await asyncio.wait_for(reader.readline(), timeout=tout)
                 if not line:
                     raise ConnectionError("empty response")
                 return json.loads(line.decode())
@@ -175,12 +177,17 @@ class Wb2Client:
         data = await self._request(json.dumps(cmd_dict))
         return Wb2State.from_dict(data)
 
-    async def send_cmd(self, cmd: str, entity_id: str = "") -> Wb2State:
-        """Send a simple command (pair, reset, calibrate, restore)."""
+    async def send_cmd(self, cmd: str, entity_id: str = "",
+                       timeout: float | None = None) -> Wb2State:
+        """Send a simple command (pair, reset, calibrate, restore, mode...).
+
+        `timeout` overrides the default client timeout for slow device-side
+        command flows.
+        """
         cmd_dict: dict = {"cmd": cmd}
         if entity_id:
             cmd_dict["id"] = entity_id
-        data = await self._request(json.dumps(cmd_dict))
+        data = await self._request(json.dumps(cmd_dict), timeout=timeout)
         return Wb2State.from_dict(data)
 
 

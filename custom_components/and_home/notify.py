@@ -36,7 +36,8 @@ class Wb2Notify(CoordinatorEntity[Wb2Coordinator], NotifyEntity):
 
     def __init__(self, coordinator: Wb2Coordinator, edef) -> None:
         super().__init__(coordinator)
-        self._entity_id = edef.id
+        self._dev_id = edef.id
+        self.entity_id = f"notify.{edef.id.lower()}"    # HA 公开属性，添加前设置以指定 entity_id
         self._attr_unique_id = f"{DOMAIN}_{edef.id}"
         self._attr_name = edef.name
         self._attr_icon = edef.icon
@@ -46,8 +47,8 @@ class Wb2Notify(CoordinatorEntity[Wb2Coordinator], NotifyEntity):
         """Send a TTS message to the device."""
         try:
             await self.coordinator.client.set_state(
-                entity_id=self._entity_id,
+                entity_id=self._dev_id,
                 params={"cmd": "text", "text": message},
             )
         except Exception as err:
-            _LOGGER.error("TTS send failed for %s: %s", self._entity_id, err)
+            _LOGGER.error("TTS send failed for %s: %s", self._dev_id, err)

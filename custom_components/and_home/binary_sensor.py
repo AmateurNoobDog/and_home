@@ -35,7 +35,8 @@ class Wb2BinarySensor(CoordinatorEntity[Wb2Coordinator], BinarySensorEntity):
 
     def __init__(self, coordinator: Wb2Coordinator, edef) -> None:
         super().__init__(coordinator)
-        self._entity_id = edef.id
+        self._dev_id = edef.id
+        self.entity_id = f"binary_sensor.{edef.id.lower()}"    # HA 公开属性，添加前设置以指定 entity_id
         self._attr_unique_id = f"{DOMAIN}_{edef.id}"
         self._attr_name = edef.name
         self._attr_icon = edef.icon
@@ -52,7 +53,7 @@ class Wb2BinarySensor(CoordinatorEntity[Wb2Coordinator], BinarySensorEntity):
         state = self.coordinator.data
         if state is None:
             return None
-        entity_state = state.find_entity(self._entity_id)
+        entity_state = state.find_entity(self._dev_id)
         if entity_state is None:
             return None
         value = entity_state.data.get("value")
