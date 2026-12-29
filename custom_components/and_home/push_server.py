@@ -12,6 +12,9 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from .coordinator import Wb2Coordinator
 
+from .const import CONF_HOST, CONF_HOST_IP, CONF_MAC, CONF_PORT, DEFAULT_PORT, DOMAIN, normalize_mac
+from .ip_refresh import async_update_device_address
+
 _LOGGER = logging.getLogger(__name__)
 
 PUSH_PORT = 9101
@@ -38,9 +41,10 @@ class PushServer:
 
     def register(self, entry: ConfigEntry) -> None:
         """Register a config entry for push updates. Maps IP -> coordinator."""
+        self.unregister(entry)
         entry_id = entry.entry_id
-        host_ip = entry.data.get("host_ip", entry.data.get("host", ""))
-        host = entry.data.get("host", "")
+        host = entry.data.get(CONF_HOST, "")
+        host_ip = entry.data.get(CONF_HOST_IP) or host
         if host_ip:
             self._ip_map[host_ip] = entry_id
         if host and host != host_ip:
@@ -55,9 +59,29 @@ class PushServer:
 
     def _coordinator_for_ip(self, ip: str) -> Wb2Coordinator | None:
         entry_id = self._ip_map.get(ip)
-        if entry_id and entry_id in self.hass.data.get("and_home", {}):
-            return self.hass.data["and_home"][entry_id]
+        if entry_id and entry_id in self.hass.data.get(DOMAIN, {}):
+            return self.hass.data[DOMAIN][entry_id]
         return None
+
+    async def _try_adopt_unknown_ip(self, src_ip: str) -> bool:
+        """Learn a device's new IP by matching the MAC reported at src_ip."""
+        from .tcp_client import probe_device
+
+        probed: dict[int, object] = {}
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            mac = entry.data.get(CONF_MAC)
+            if not mac:
+                continue
+            port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+            if port not in probed:
+                probed[port] = await probe_device(src_ip, port, timeout=0.5)
+            info = probed[port]
+            if info is not None and normalize_mac(getattr(info, "mac", "")) == normalize_mac(mac):
+                if not await async_update_device_address(self.hass, entry, src_ip, port):
+                    self.register(entry)
+                _LOGGER.info("Learned new IP %s for device %s from push", src_ip, entry.title)
+                return True
+        return False
 
     async def async_start(self) -> None:
         if self._server is not None or self._starting:
@@ -104,8 +128,10 @@ class PushServer:
                 return
             data = json.loads(line.decode())
 
-            # Match by TCP source IP
+            # Match by TCP source IP; learn a new IP by MAC if unrecognized.
             coordinator = self._coordinator_for_ip(src_ip)
+            if coordinator is None and await self._try_adopt_unknown_ip(src_ip):
+                coordinator = self._coordinator_for_ip(src_ip)
             if coordinator:
                 from .tcp_client import Wb2State
 

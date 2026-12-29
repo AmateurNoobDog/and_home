@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_HOST, CONF_PORT, CONF_MAC, DOMAIN
+from .const import CONF_HOST, CONF_HOST_IP, CONF_PORT, CONF_MAC, DOMAIN
 from .coordinator import Wb2Coordinator
 from .tcp_client import Wb2Client
 
@@ -39,7 +39,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up AND Home from a config entry."""
     host: str = entry.data[CONF_HOST]
     port: int = entry.data[CONF_PORT]
-    host_ip: str | None = entry.data.get("host_ip")
+    host_ip: str | None = entry.data.get(CONF_HOST_IP)
 
     client = Wb2Client(host, port, host_ip=host_ip)
 
@@ -51,7 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         from .tcp_client import Wb2DeviceInfo
         device_info = Wb2DeviceInfo(mac=entry.data.get(CONF_MAC, ""))
 
-    coordinator = Wb2Coordinator(hass, client, device_info)
+    coordinator = Wb2Coordinator(hass, entry, client, device_info)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator

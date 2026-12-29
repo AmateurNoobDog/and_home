@@ -5,6 +5,7 @@ from __future__ import annotations
 DOMAIN = "and_home"
 
 CONF_HOST = "host"
+CONF_HOST_IP = "host_ip"
 CONF_PORT = "port"
 CONF_DEVICE_NAME = "device_name"
 CONF_MAC = "mac"
@@ -14,12 +15,16 @@ DEFAULT_PORT = 9100
 DEFAULT_NAME = "Light"
 DEFAULT_TYPE = "light"
 
+MAX_SCAN_HOSTS = 254
 SCAN_TIMEOUT = 0.3
 POLL_INTERVAL = 10
 
 # Push-only mode: how often the coordinator checks data staleness (no I/O).
 # When data is older than device-reported offline_timeout, entities go unavailable.
 PUSH_CHECK_INTERVAL = 30
+
+# Minimum interval between LAN MAC rediscovery attempts when a device is unreachable.
+REDISCOVERY_COOLDOWN = 60
 
 
 def normalize_mac(mac: str | None) -> str:

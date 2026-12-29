@@ -432,11 +432,17 @@ Device                              Home Assistant
   |<---- Connection closed ------------|
 ```
 
-### IP Matching
+### IP Matching and Automatic Recovery
 
 The push server matches devices by the TCP connection's source IP address. The integration records the device's IP address during registration (including Zeroconf-discovered IP and configured host).
 
-**Note**: If the device's IP address changes (e.g., DHCP assigns a new IP), push updates will not match the corresponding device. In this case, the polling mechanism still works normally.
+When a device's IP changes (e.g., DHCP assigns a new IP), the integration recovers automatically using the device MAC address as identity — no need to remove and re-add the device:
+
+1. **Zeroconf announcement**: When an already-configured device announces `_and._tcp` with a new IP, the MAC reported at that IP is verified before updating the address, connection target and push route.
+2. **Push source IP learning**: When a push arrives from an unknown source IP, the integration probes `get_device` on that IP and adopts it if the MAC matches a configured device, delivering the push immediately.
+3. **MAC-based rediscovery**: On poll failure, push-only initial refresh failure or stale data, the LAN is scanned (throttled to once per 60s) for the configured MAC; when found, the connection target is updated and the state fetch is retried.
+
+The new address is persisted in the config entry (`host` for IP-based entries, `host_ip` for mDNS hostname entries) so it survives Home Assistant restarts.
 
 ---
 

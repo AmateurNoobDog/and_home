@@ -525,6 +525,7 @@ echo '{"cmd":"calibrate"}' | nc 192.168.1.100 9100
 | Problem | Solution |
 |---------|----------|
 | Device cannot connect | Check IP address, network connection, firewall settings |
+| Device unavailable after IP change | The integration recovers automatically by MAC via Zeroconf, push source IP or LAN rediscovery; no re-add needed. If it stays unavailable, check that the device is online and ports 9100/9101 are reachable |
 | State not syncing | Restart Home Assistant, check network stability |
 | Cannot scan device | Ensure on same LAN, try manual addition |
 | Push update failed | Check if port 9101 is occupied |

@@ -6,7 +6,6 @@ import asyncio
 from dataclasses import dataclass, field
 import json
 import logging
-import socket
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,15 +121,23 @@ class Wb2Client:
         self.timeout = timeout
         self._lock = asyncio.Lock()
 
+    def set_host(self, host: str, host_ip: str | None = None,
+                 port: int | None = None) -> None:
+        """Switch the connection target (e.g. after the device IP changed)."""
+        self.host = host
+        self.host_ip = host_ip
+        if port is not None:
+            self.port = port
+
     async def _open_connection(self, timeout: float | None = None):
         tout = self.timeout if timeout is None else timeout
         try:
             return await asyncio.wait_for(
                 asyncio.open_connection(self.host, self.port), timeout=tout
             )
-        except socket.gaierror:
+        except (OSError, asyncio.TimeoutError):
             if self.host_ip and self.host_ip != self.host:
-                _LOGGER.debug("DNS failed for %s, trying fallback %s",
+                _LOGGER.debug("Connection to %s failed, trying fallback %s",
                               self.host, self.host_ip)
                 return await asyncio.wait_for(
                     asyncio.open_connection(self.host_ip, self.port),

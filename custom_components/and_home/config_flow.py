@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from ipaddress import IPv4Address, ip_address, ip_network
+from ipaddress import IPv4Address, ip_address
 import logging
 from typing import Any
 
-from homeassistant.components.network import async_get_adapters
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 import homeassistant.helpers.config_validation as cv
@@ -25,6 +24,7 @@ import voluptuous as vol
 
 from .const import (
     CONF_DEVICE_NAME,
+    CONF_HOST_IP,
     CONF_MAC,
     CONF_TYPE,
     DEFAULT_NAME,
@@ -35,44 +35,12 @@ from .const import (
     normalize_mac,
     short_mac,
 )
+from .ip_refresh import async_update_device_address, candidate_hosts
 from .tcp_client import Wb2DeviceInfo, probe_device
 
 _LOGGER = logging.getLogger(__name__)
 
 MANUAL_OPTION = "manual"
-
-MAX_SCAN_HOSTS = 254
-
-
-async def _candidate_hosts(hass: HomeAssistant) -> list[str]:
-    """Build a deduplicated list of candidate IPv4 hosts to probe."""
-    hosts: list[str] = []
-    seen: set[str] = set()
-    try:
-        adapters = await async_get_adapters(hass)
-    except Exception as err:  # pragma: no cover
-        _LOGGER.warning("Unable to read network adapters: %s", err)
-        return hosts
-
-    for adapter in adapters:
-        if not adapter["enabled"]:
-            continue
-        for ip_info in adapter["ipv4"]:
-            addr = ip_info["address"]
-            prefix = ip_info.get("network_prefix", 24)
-            try:
-                net = ip_network(f"{addr}/{prefix}", strict=False)
-            except (ValueError, TypeError):
-                continue
-            if net.prefixlen < 16:
-                net = ip_network(f"{addr}/16", strict=False)
-            last_offset = min(net.num_addresses - 2, MAX_SCAN_HOSTS)
-            for offset in range(1, last_offset + 1):
-                host = str(net[offset])
-                if host not in seen:
-                    seen.add(host)
-                    hosts.append(host)
-    return hosts
 
 
 class Wb2ConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -95,7 +63,7 @@ class Wb2ConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Offer to scan the LAN for AND Home devices."""
-        hosts = await _candidate_hosts(self.hass)
+        hosts = await candidate_hosts(self.hass)
         if not hosts:
             return self.async_abort(reason="no_network")
 
@@ -262,13 +230,32 @@ class Wb2ConfigFlow(ConfigFlow, domain=DOMAIN):
         dtype = parts[1] if len(parts) > 1 else DEFAULT_TYPE
         mac_suffix = parts[2] if len(parts) > 2 else ""
 
+        matched_entries: list[ConfigEntry] = []
+        seen_entries: set[str] = set()
         for entry in self._async_current_entries():
             entry_host = entry.data.get(CONF_HOST)
-            if entry_host == instance:
-                return self.async_abort(reason="already_configured")
-            entry_mac = entry.data.get(CONF_MAC, "")
-            if mac_suffix and entry_mac and entry_mac.endswith(mac_suffix):
-                return self.async_abort(reason="already_configured")
+            entry_mac = normalize_mac(entry.data.get(CONF_MAC))
+            suffix = normalize_mac(mac_suffix)
+            if (
+                entry_host == instance
+                or (suffix and entry_mac and entry_mac.endswith(suffix))
+                or (suffix and entry.unique_id == mac_suffix)
+            ):
+                if entry.entry_id not in seen_entries:
+                    seen_entries.add(entry.entry_id)
+                    matched_entries.append(entry)
+
+        if matched_entries:
+            # Known device announced a possibly new IP: verify by MAC and
+            # refresh its address in place instead of asking to re-add it.
+            info = await probe_device(host_ip, port, timeout=1.0)
+            for entry in matched_entries:
+                entry_mac = normalize_mac(entry.data.get(CONF_MAC))
+                if info and entry_mac and normalize_mac(info.mac) == entry_mac:
+                    await async_update_device_address(self.hass, entry, host_ip, port)
+                elif entry.data.get(CONF_HOST) == instance and not entry_mac:
+                    await async_update_device_address(self.hass, entry, host_ip, port)
+            return self.async_abort(reason="already_configured")
 
         await self.async_set_unique_id(mac_suffix)
         self._abort_if_unique_id_configured()
@@ -360,6 +347,6 @@ class Wb2ConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_TYPE: DEFAULT_TYPE,
         }
         if host_ip:
-            data["host_ip"] = host_ip
+            data[CONF_HOST_IP] = host_ip
         entry = self.async_create_entry(title=title, data=data)
         return entry
