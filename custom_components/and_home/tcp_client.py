@@ -10,6 +10,16 @@ import logging
 _LOGGER = logging.getLogger(__name__)
 
 
+def _opt_float(v):
+    """Parse an optional numeric field from get_device, returning None if invalid."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 @dataclass
 class Wb2EntityDef:
     """Entity definition from get_device."""
@@ -20,6 +30,9 @@ class Wb2EntityDef:
     action: str = ""
     device_class: str = ""
     unit: str = ""
+    min: float | None = None
+    max: float | None = None
+    step: float | None = None
 
 
 @dataclass
@@ -49,6 +62,9 @@ class Wb2DeviceInfo:
                     action=e.get("action", ""),
                     device_class=e.get("device_class", ""),
                     unit=e.get("unit", ""),
+                    min=_opt_float(e.get("min")),
+                    max=_opt_float(e.get("max")),
+                    step=_opt_float(e.get("step")),
                 ))
         try:
             offline_timeout = int(data.get("offline_timeout", 0) or 0)

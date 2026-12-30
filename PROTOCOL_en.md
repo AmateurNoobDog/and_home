@@ -184,6 +184,7 @@ When the device receives the `get_device` command, it returns basic device info 
 | `action` | string | No | Button action command (only for `button` type) |
 | `device_class` | string | No | HA device class (only for `sensor` type) |
 | `unit` | string | No | Measurement unit (only for `sensor` type) |
+| `min` / `max` / `step` | number | No | Min/max/step for `number` entities; defaults to `0` / `9` / `1` for older devices |
 
 ---
 
@@ -296,7 +297,7 @@ The integration sends `set` commands to the device to control entity states.
 
 | Parameter | Type | Range | Description |
 |-----------|------|-------|-------------|
-| `value` | int | 0-9 | Numeric value (e.g., volume level) |
+| `value` | int | Per entity `min`/`max` (default 0-9) | Numeric value (e.g., volume level) |
 
 **Set Volume Example**:
 
@@ -532,7 +533,7 @@ The new address is persisted in the config entry (`host` for IP-based entries, `
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `value` | int | Numeric value (0-9) |
+| `value` | int | Numeric value (default 0-9, per entity `min`/`max`) |
 
 ---
 

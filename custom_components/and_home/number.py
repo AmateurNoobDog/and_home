@@ -43,9 +43,14 @@ class Wb2Number(CoordinatorEntity[Wb2Coordinator], NumberEntity):
         self._attr_icon = edef.icon
         self._attr_device_info = device_info(coordinator)
 
-        self._attr_native_min_value = 0
-        self._attr_native_max_value = 9
-        self._attr_native_step = 1
+        vmin = edef.min if edef.min is not None else 0
+        vmax = edef.max if edef.max is not None else 9
+        vstep = edef.step if edef.step is not None else 1
+        if vmin > vmax or vstep <= 0:
+            vmin, vmax, vstep = 0, 9, 1
+        self._attr_native_min_value = vmin
+        self._attr_native_max_value = vmax
+        self._attr_native_step = vstep
 
     @property
     def native_value(self) -> float | None:
